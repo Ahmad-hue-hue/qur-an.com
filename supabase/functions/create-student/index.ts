@@ -193,15 +193,23 @@ Deno.serve(async (req) => {
     }
 
     if (!customReg) {
-      const { error: regError } = await supabase.rpc(
+      const { data: registrationNumber, error: regError } = await supabase.rpc(
         "assign_registration_number",
-        {
-          p_student_id: studentId,
-        }
+        { p_student_id: studentId }
       );
 
-      if (regError) {
-        console.error("assign_registration_number failed:", regError.message);
+      if (regError || typeof registrationNumber !== "string") {
+        console.error("assign_registration_number failed:", regError?.message);
+        await supabase.auth.admin.deleteUser(studentId);
+        return new Response(
+          JSON.stringify({
+            error: "Could not assign a registration number. Please retry after checking the database migration.",
+          }),
+          {
+            status: 500,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
       }
     }
 

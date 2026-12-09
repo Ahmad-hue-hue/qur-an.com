@@ -24,6 +24,8 @@ import {
   SquareUnlock01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 export default function AdminTopicsPage() {
   const [marhalahId, setMarhalahId] = useState("1");
@@ -33,6 +35,43 @@ export default function AdminTopicsPage() {
     title: string;
   } | null>(null);
   const queryClient = useQueryClient();
+  const [registrationPhaseDraft, setRegistrationPhaseDraft] = useState<{
+    savedValue: number | undefined;
+    value: string;
+  }>({ savedValue: undefined, value: "" });
+  const [registrationPhaseOpen, setRegistrationPhaseOpen] = useState(false);
+
+  const {
+    data: registrationPhaseNumber,
+    isLoading: isRegistrationPhaseLoading,
+    isError: isRegistrationPhaseUnavailable,
+    error: registrationPhaseError,
+    refetch: refetchRegistrationPhase,
+  } = useQuery({
+    queryKey: ["registration-phase-number"],
+    queryFn: adminApi.getRegistrationPhaseNumber,
+  });
+
+  const registrationPhaseInput =
+    registrationPhaseDraft.savedValue === registrationPhaseNumber
+      ? registrationPhaseDraft.value
+      : String(registrationPhaseNumber ?? "");
+
+  const registrationPhaseMutation = useMutation({
+    mutationFn: () => {
+      const value = Number(registrationPhaseInput);
+      if (!Number.isSafeInteger(value) || value < 0) {
+        throw new Error("Enter a whole number greater than or equal to 0.");
+      }
+      return adminApi.updateRegistrationPhaseNumber(value);
+    },
+    onSuccess: (value) => {
+      queryClient.setQueryData(["registration-phase-number"], value);
+      setRegistrationPhaseDraft({ savedValue: value, value: String(value) });
+      toast.success("Registration number phase updated");
+    },
+    onError: (err: Error) => toast.error(err.message || "Update failed"),
+  });
 
   const { data: topics, isLoading } = useQuery({
     queryKey: ["admin-topics", marhalahId],
@@ -92,6 +131,75 @@ export default function AdminTopicsPage() {
       </PageHeader>
 
       <div className="page-content space-y-3">
+        <section className="rounded-xl border bg-card p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="section-title mb-1">New student registration number</h2>
+                <p className="text-sm text-muted-foreground">
+                  Current phase: {isRegistrationPhaseLoading ? "Loading…" : registrationPhaseNumber ?? "Unavailable"}
+                </p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setRegistrationPhaseOpen((open) => !open)}>
+                {registrationPhaseOpen ? "Cancel phase change" : "Change phase number"}
+              </Button>
+            </div>
+            {registrationPhaseOpen && (
+              <div className="mt-4 border-t pt-4">
+                <p className="mb-4 text-sm text-muted-foreground">
+                  This controls the middle number on newly registered students, such as 1.7.1A.
+                </p>
+                {isRegistrationPhaseUnavailable && (
+                  <div className="mb-4 space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                    <p className="text-sm font-medium text-destructive">
+                      Database setup needed before this setting can be saved.
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Run <code>supabase/migrations/20261209000000_registration_phase_setting.sql</code> in Supabase SQL Editor, then reload this page.
+                      {registrationPhaseError instanceof Error
+                        ? ` Details: ${registrationPhaseError.message}`
+                        : ""}
+                    </p>
+                    <Button type="button" size="sm" variant="outline" onClick={() => refetchRegistrationPhase()}>
+                      Check setup again
+                    </Button>
+                  </div>
+                )}
+                <form
+                  className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    registrationPhaseMutation.mutate();
+                  }}
+                >
+                  <div className="max-w-xs flex-1 space-y-1.5">
+                    <Label htmlFor="registration-phase-number">Phase No:</Label>
+                    <Input
+                      id="registration-phase-number"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={registrationPhaseInput}
+                      onChange={(event) =>
+                        setRegistrationPhaseDraft({
+                          savedValue: registrationPhaseNumber,
+                          value: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <Button type="submit" disabled={registrationPhaseMutation.isPending || registrationPhaseNumber == null || isRegistrationPhaseLoading || isRegistrationPhaseUnavailable}>
+                    {registrationPhaseMutation.isPending
+                      ? "Saving…"
+                      : isRegistrationPhaseUnavailable
+                        ? "Migration required"
+                        : registrationPhaseNumber == null
+                          ? "Loading…"
+                          : "Save number"}
+                  </Button>
+                </form>
+              </div>
+            )}
+          </section>
         <p className="text-xs text-muted-foreground">
           Tap the lock to show or hide a lesson for students.
         </p>

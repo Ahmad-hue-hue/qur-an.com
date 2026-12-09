@@ -191,6 +191,22 @@ async function buildStudentProfile(studentId: string): Promise<StudentProfile> {
 }
 
 export const adminApi = {
+  getRegistrationPhaseNumber: async (): Promise<number> => {
+    const value = throwIfError(
+      await getSupabase().rpc("get_registration_phase_number")
+    );
+    return Number(value);
+  },
+
+  updateRegistrationPhaseNumber: async (value: number): Promise<number> => {
+    const result = throwIfError(
+      await getSupabase().rpc("set_registration_phase_number", {
+        p_phase_number: value,
+      })
+    );
+    return Number(result);
+  },
+
   getStats: async (): Promise<AdminStats> => {
     const supabase = getSupabase();
     const [students, marhalahs, topics, exercises, exams] = await Promise.all([
@@ -326,6 +342,30 @@ export const adminApi = {
     });
 
     const profile = mapProfileRow(result.profile);
+
+    if (!registrationNumber && profile.registration_number) {
+      const phaseNumber = await adminApi.getRegistrationPhaseNumber();
+      const match = profile.registration_number.match(/^(\d+)\.(\d+)\.(\d+[A-Z])$/);
+      if (match && match[2] !== String(phaseNumber)) {
+        const adjustedNumber = `${match[1]}.${phaseNumber}.${match[3]}`;
+        const { data: duplicate } = await getSupabase()
+          .from("profiles")
+          .select("id")
+          .eq("registration_number", adjustedNumber)
+          .neq("id", profile.id)
+          .maybeSingle();
+        if (duplicate) {
+          throw new SupabaseApiError("Registration number already in use", 400);
+        }
+        throwIfError(
+          await getSupabase()
+            .from("profiles")
+            .update({ registration_number: adjustedNumber })
+            .eq("id", profile.id)
+        );
+        profile.registration_number = adjustedNumber;
+      }
+    }
 
     if (
       registrationNumber &&

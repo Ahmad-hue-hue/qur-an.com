@@ -3,10 +3,11 @@ export function nextRegistrationNumber(
   marhalah: number,
   enrolledAt: Date,
   existingNumbers: string[],
-  gender: "male" | "female" = "male"
+  gender: "male" | "female" = "male",
+  phaseNumber?: number
 ): string {
   const cohortDigit = String(enrolledAt.getFullYear()).slice(-1);
-  const prefix = `${marhalah}.${cohortDigit}.`;
+  const prefix = `${marhalah}.${phaseNumber ?? cohortDigit}.`;
   let maxSeq = 0;
 
   for (const reg of existingNumbers) {

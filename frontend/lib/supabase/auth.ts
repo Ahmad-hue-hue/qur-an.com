@@ -68,7 +68,7 @@ export const authApi = {
       );
     }
 
-    await supabase
+    const { error: profileUpdateError } = await supabase
       .from("profiles")
       .update({
         phone: digits,
@@ -76,8 +76,10 @@ export const authApi = {
         gender,
         first_name: firstName,
         last_name: lastName,
+        current_marhalah: 1,
       })
       .eq("id", data.user!.id);
+    if (profileUpdateError) throw new SupabaseApiError(profileUpdateError.message);
 
     markBrowserSessionActive();
     return data.session;
