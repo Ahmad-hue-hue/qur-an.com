@@ -11,6 +11,41 @@ set unlock_threshold = case number
 end
 where number in (2, 3, 4);
 
+-- Recognize existing fourth-stage students who already meet the graduation
+-- requirements without changing or resetting any of their submitted work.
+update public.profiles p
+set is_graduated = true
+from public.marhalahs m
+where p.role = 'student'
+  and p.current_marhalah = 4
+  and p.is_graduated = false
+  and m.number = 4
+  and public.marhalah_exercises_completed(p.id, m.id)
+  and exists (
+    select 1
+    from public.exam_submissions es
+    join public.exams ex on ex.id = es.exam_id
+    where es.student_id = p.id
+      and ex.marhalah_id = m.id
+      and es.submitted_at is not null
+      and es.is_current = true
+  )
+  and exists (
+    select 1 from public.manual_scores ms
+    where ms.student_id = p.id
+      and ms.marhalah_id = m.id
+      and ms.type = 'halaqah'
+      and ms.is_current = true
+  )
+  and exists (
+    select 1 from public.manual_scores ms
+    where ms.student_id = p.id
+      and ms.marhalah_id = m.id
+      and ms.type = 'tadreeb'
+      and ms.is_current = true
+  )
+  and public.calculate_final_score(p.id, m.id) >= 60;
+
 create or replace function public.can_promote_student(p_student_id uuid)
 returns boolean
 language plpgsql
