@@ -252,6 +252,13 @@ begin
     return found;
   end if;
 
+  -- Before graduation tracking existed, stage 4 had no next-stage transition
+  -- and its incomplete/low-scoring submissions were left intact. Keep that
+  -- behavior: below 60% means not graduated, without resetting stage 4 work.
+  if v_current = 4 then
+    return false;
+  end if;
+
   insert into public.marhalah_attempt_history (
     student_id, marhalah_id, attempt_number,
     exercise_pct, exam_pct, halaqah_pct, tadreeb_pct, final_score, passed,
