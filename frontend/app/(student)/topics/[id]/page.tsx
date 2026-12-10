@@ -146,6 +146,7 @@ export default function TopicDetailPage({
               topic.audio_url ? audioExtensionFromUrl(topic.audio_url) : "mp3"
             )}
             label="Audio"
+            rememberDownloaded
             tone="gold"
             className="flex-1 min-w-0 gap-1.5 text-xs sm:text-sm"
           />

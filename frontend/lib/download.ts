@@ -32,24 +32,20 @@ export async function downloadStorageFile(
   filename: string
 ): Promise<void> {
   const downloadUrl = getStorageDownloadUrl(url, filename);
-
-  try {
-    const response = await fetch(downloadUrl);
-    if (!response.ok) {
-      throw new Error(`Download failed (${response.status})`);
-    }
-
-    const blob = await response.blob();
-    const objectUrl = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = filename;
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(objectUrl);
-  } catch {
-    window.location.assign(downloadUrl);
+  const response = await fetch(downloadUrl);
+  if (!response.ok) {
+    throw new Error(`Download failed (${response.status})`);
   }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  // Some browsers need the object URL to remain valid until the download starts.
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
