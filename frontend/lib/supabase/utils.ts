@@ -42,6 +42,7 @@ export function mapProfileRow(row: Record<string, unknown>) {
     role: (row.role as "student" | "admin" | "teacher") ?? "student",
     gender: (row.gender as "male" | "female" | null) ?? null,
     registration_number: (row.registration_number as string | null) ?? null,
+    is_graduated: Boolean(row.is_graduated),
     is_suspended: Boolean(row.is_suspended),
     current_marhalah: Number(row.current_marhalah ?? 1),
     managed_marhalah:

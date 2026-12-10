@@ -211,10 +211,15 @@ async function isMarhalahUnlocked(studentId: string, marhalahId: number) {
 async function getMarhalahStatus(
   studentId: string,
   marhalah: DbMarhalah,
-  finalScore?: number
+  finalScore?: number,
+  isGraduated = false
 ): Promise<Marhalah["status"]> {
   const unlocked = await isMarhalahUnlocked(studentId, marhalah.id);
   if (!unlocked) return "locked";
+
+  if (marhalah.number === 4) {
+    return isGraduated ? "completed" : "open";
+  }
 
   const { completed, total } = await getStudentProgress(studentId, marhalah.id);
   if (total > 0 && completed >= total) {
@@ -702,7 +707,11 @@ export const studentApi = {
           unlock_threshold: m.unlock_threshold,
           status: !unlocked
             ? "locked"
-            : progress.total > 0 &&
+            : m.number === 4
+              ? profile.is_graduated
+                ? "completed"
+                : "open"
+              : progress.total > 0 &&
                 progress.completed >= progress.total &&
                 finalScore > 0
               ? "completed"
@@ -788,6 +797,7 @@ export const studentApi = {
     return {
       greeting: `السلام عليكم ${profile.first_name}`,
       registration_number: profile.registration_number,
+      is_graduated: Boolean(profile.is_graduated),
       current_marhalah: currentMarhalah,
       progress_percent: currentMarhalah.topics_count
         ? Math.round(
@@ -880,7 +890,12 @@ export const studentApi = {
         title: m.title,
         description: m.description,
         unlock_threshold: m.unlock_threshold,
-        status: await getMarhalahStatus(user.id, m, finalScore),
+        status: await getMarhalahStatus(
+          user.id,
+          m,
+          finalScore,
+          Boolean(profile.is_graduated)
+        ),
         topics_count: progress.total,
         topics_completed: progress.completed,
       });

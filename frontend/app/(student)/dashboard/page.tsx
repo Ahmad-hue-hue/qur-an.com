@@ -49,6 +49,11 @@ export default function DashboardPage() {
                 {data.registration_number || "Pending Assignment"}
               </span>
             </p>
+            {data.is_graduated && (
+              <p className="mt-2 inline-flex rounded-full bg-gold/20 px-3 py-1 text-xs font-semibold text-gold">
+                Graduated
+              </p>
+            )}
           </PageHeader>
 
           <ProgressCard

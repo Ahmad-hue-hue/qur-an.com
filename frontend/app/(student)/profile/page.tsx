@@ -30,6 +30,9 @@ export default function ProfilePage() {
             profile.current_marhalah_title ??
             `Marḥalah ${profile.current_marhalah}`,
         },
+        ...(profile.is_graduated
+          ? [{ label: "Graduation Status", value: "Graduated" }]
+          : []),
         { label: "Progress", value: `${profile.progress_percent}%` },
         {
           label: "Topics Completed",

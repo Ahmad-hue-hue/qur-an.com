@@ -31,6 +31,7 @@ export interface User {
   role: UserRole;
   gender?: Gender | null;
   registration_number?: string | null;
+  is_graduated?: boolean;
   is_suspended: boolean;
   current_marhalah?: number;
   managed_marhalah?: number | null;
@@ -218,6 +219,7 @@ export interface ManualScore {
 export interface DashboardData {
   greeting: string;
   registration_number: string | null;
+  is_graduated: boolean;
   current_marhalah: Marhalah;
   progress_percent: number;
   topics_completed: number;
