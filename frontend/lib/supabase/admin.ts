@@ -479,6 +479,19 @@ export const adminApi = {
     return buildStudentProfile(id);
   },
 
+  manuallyPromoteStudent: async (
+    id: string,
+    expectedCurrentMarhalah: number
+  ): Promise<number> => {
+    const nextMarhalah = throwIfError(
+      await getSupabase().rpc("admin_manually_promote_student", {
+        p_student_id: id,
+        p_expected_current_marhalah: expectedCurrentMarhalah,
+      })
+    );
+    return Number(nextMarhalah);
+  },
+
   deleteStudent: async (id: string): Promise<void> => {
     await invokeEdgeFunction("delete-student", { student_id: id });
   },

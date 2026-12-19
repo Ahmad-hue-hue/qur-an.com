@@ -43,6 +43,7 @@ export default function AdminStudentDetailPage({
   const queryClient = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [manualPromoteOpen, setManualPromoteOpen] = useState(false);
   const [changePassword, setChangePassword] = useState(false);
   const [form, setForm] = useState({
     first_name: "",
@@ -67,6 +68,7 @@ export default function AdminStudentDetailPage({
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["admin-student", id] });
     queryClient.invalidateQueries({ queryKey: ["admin-students"] });
+    queryClient.invalidateQueries({ queryKey: ["admin-results-roster"] });
   };
 
   const updateMutation = useMutation({
@@ -105,13 +107,14 @@ export default function AdminStudentDetailPage({
   });
 
   const promoteMutation = useMutation({
-    mutationFn: () =>
-      adminApi.updateStudent(studentId, {
-        current_marhalah: Math.min(4, (student?.current_marhalah ?? 1) + 1),
-      }),
-    onSuccess: () => {
+    mutationFn: () => {
+      if (!student) throw new Error("Student not found");
+      return adminApi.manuallyPromoteStudent(studentId, student.current_marhalah);
+    },
+    onSuccess: (nextMarhalah) => {
       invalidate();
-      toast.success("Student promoted");
+      setManualPromoteOpen(false);
+      toast.success(`Student manually promoted to Marḥalah ${nextMarhalah}`);
     },
     onError: (err: Error) => toast.error(err.message || "Promote failed"),
   });
@@ -213,9 +216,9 @@ export default function AdminStudentDetailPage({
             variant="outline"
             className="text-sm"
             disabled={student.current_marhalah >= 4 || promoteMutation.isPending}
-            onClick={() => promoteMutation.mutate()}
+            onClick={() => setManualPromoteOpen(true)}
           >
-            Promote
+            Manual promotion
           </Button>
           <Button
             variant="outline"
@@ -412,6 +415,15 @@ export default function AdminStudentDetailPage({
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
+      />
+      <ConfirmDialog
+        open={manualPromoteOpen}
+        onOpenChange={setManualPromoteOpen}
+        title="Manually promote this student?"
+        description={`This override moves the student from Marḥalah ${student.current_marhalah} to ${student.current_marhalah + 1} without checking the automatic pass requirements. Existing work will be preserved in history.`}
+        confirmLabel="Promote manually"
+        loading={promoteMutation.isPending}
+        onConfirm={() => promoteMutation.mutate()}
       />
         </>
       )}
