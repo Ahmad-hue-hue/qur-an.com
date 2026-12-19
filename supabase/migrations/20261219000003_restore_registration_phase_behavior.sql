@@ -85,72 +85,94 @@ grant execute on function public.assign_registration_number(uuid) to service_rol
 
 do $$
 declare
-  v_overwritten_phase integer;
-  v_restore_phase integer;
+  v_phase_setting integer := public.get_registration_phase_number();
+  v_total_students integer;
+  v_restored_students integer;
 begin
   if exists (
     select 1 from public.app_settings
-    where key = 'registration_phase_restore_done'
+    where key = 'registration_phase_restore_v2_done'
       and value = 'true'
   ) then
     raise notice 'Registration phase restoration was already applied.';
     return;
   end if;
 
-  select mode() within group (
-    order by substring(registration_number from '^\d+\.(\d+)\.')::integer
-  )
-  into v_overwritten_phase
+  -- Recover each student's own former middle number from the saved rows.
+  -- Do not guess a value for students without saved phase evidence.
+  select count(*) into v_total_students
   from public.profiles
   where role = 'student'
     and registration_number ~ '^\d+\.\d+\.\d+[A-Z]$';
 
-  select max(registration_phase_number)
-  into v_restore_phase
-  from public.marhalah_attempt_history
-  where registration_phase_number is not null
-    and registration_phase_number <> coalesce(
-      v_overwritten_phase,
-      public.get_registration_phase_number()
-    );
-
-  -- Phase 6 was the project's initial registration phase. Use it for
-  -- students whose original phase cannot be inferred from saved history.
-  v_restore_phase := coalesce(v_restore_phase, 6);
-
-  -- Existing history contains the only recoverable per-student phase for
-  -- students whose registration number was overwritten by the earlier reset.
-  with previous_phase as (
+  with phase_candidates as (
+    select student_id, registration_phase_number, 2 as evidence_priority
+    from public.marhalah_attempt_history
+    union all
+    select student_id, registration_phase_number, 1 as evidence_priority
+    from public.exercise_submissions
+    where is_current = false
+    union all
+    select student_id, registration_phase_number, 1 as evidence_priority
+    from public.exam_submissions
+    where is_current = false
+    union all
+    select student_id, registration_phase_number, 1 as evidence_priority
+    from public.manual_scores
+    where is_current = false
+    union all
+    select student_id, registration_phase_number, 1 as evidence_priority
+    from public.topic_completions
+    where is_current = false
+  ), phase_evidence as (
+    select student_id, registration_phase_number, evidence_priority,
+      count(*) as evidence_count
+    from phase_candidates
+    where registration_phase_number is not null
+    group by student_id, registration_phase_number, evidence_priority
+  ), previous_phase as (
     select distinct on (student_id)
-      h.student_id, h.registration_phase_number
-    from public.marhalah_attempt_history h
-    join public.profiles p on p.id = h.student_id
-    where h.registration_phase_number is not null
-      and h.registration_phase_number <> coalesce(
-        substring(p.registration_number from '^\d+\.(\d+)\.')::integer,
-        v_overwritten_phase,
-        public.get_registration_phase_number()
-      )
-    order by h.student_id, h.concluded_at desc
+      student_id, registration_phase_number
+    from phase_evidence
+    order by student_id, evidence_priority desc, evidence_count desc,
+      registration_phase_number desc
   ), restored as (
-    select p.id, p.registration_number,
-      coalesce(h.registration_phase_number, v_restore_phase) as phase_number
+    select p.id, p.registration_number, h.registration_phase_number as phase_number
     from public.profiles p
     left join previous_phase h on h.student_id = p.id
     where p.role = 'student'
-      and p.registration_number ~ '^\d+\.\d+\.\d+[A-Z]$'
   )
   update public.profiles p
   set registration_phase_number = r.phase_number,
       registration_number = case
-        when r.registration_number ~ '^\d+\.\d+\.\d+[A-Z]$'
+        when r.phase_number is not null
+          and r.registration_number ~ '^\d+\.\d+\.\d+[A-Z]$'
           then split_part(r.registration_number, '.', 1)
             || '.' || r.phase_number::text || '.'
             || split_part(r.registration_number, '.', 3)
         else r.registration_number
       end
   from restored r
-  where p.id = r.id;
+  where p.id = r.id
+    and r.phase_number is not null;
+
+  get diagnostics v_restored_students = row_count;
+  raise notice 'Restored % of % student registration numbers from saved phase data; % have no recoverable saved phase value and were left unchanged.',
+    v_restored_students,
+    v_total_students,
+    v_total_students - v_restored_students;
+
+  -- If the earlier repair script changed the global setting to its guessed
+  -- fallback of 6, restore phase 7, which is the phase currently in use.
+  if exists (
+    select 1 from public.app_settings
+    where key = 'registration_phase_restore_done'
+      and value = 'true'
+  ) and v_phase_setting = 6 then
+    update public.app_settings
+    set value = '7'
+    where key = 'registration_phase_number';
+  end if;
 
   -- Keep existing attempt summaries visible in the archived-results section,
   -- including records created before this marker was introduced.
@@ -159,11 +181,7 @@ begin
   where is_phase_archive = false;
 
   insert into public.app_settings (key, value)
-  values ('registration_phase_number', v_restore_phase::text)
-  on conflict (key) do update set value = excluded.value;
-
-  insert into public.app_settings (key, value)
-  values ('registration_phase_restore_done', 'true')
+  values ('registration_phase_restore_v2_done', 'true')
   on conflict (key) do update set value = excluded.value;
 end;
 $$;
