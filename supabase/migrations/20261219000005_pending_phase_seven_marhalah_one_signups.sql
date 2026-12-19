@@ -43,17 +43,12 @@ begin
     return;
   end if;
 
-  -- If the previous restoration script left the configured setting at its
-  -- erroneous fallback of 6, put it back to the confirmed active phase 7.
-  if exists (
-    select 1 from public.app_settings
-    where key in ('registration_phase_restore_done', 'registration_phase_restore_v2_done')
-      and value = 'true'
-  ) and public.get_registration_phase_number() = 6 then
-    update public.app_settings
-    set value = '7'
-    where key = 'registration_phase_number';
-  end if;
+  -- Phase 7 is the configured phase for this repair. The profile column
+  -- defaults to this setting, so future signups save 7 while remaining
+  -- pending. Admins can change the setting later as usual.
+  insert into public.app_settings (key, value)
+  values ('registration_phase_number', '7')
+  on conflict (key) do update set value = excluded.value;
 
   -- Both 1.6 and 1.7 numbers were assigned before the first-assignment
   -- workflow was corrected. Reset untouched Marhalah 1 accounts to pending;
