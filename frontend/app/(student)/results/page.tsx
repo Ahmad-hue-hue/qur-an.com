@@ -57,7 +57,6 @@ export default function StudentResultsDashboardPage() {
   });
 
   const phone = formatPhoneDisplay(profile?.phone);
-  const registrationPhaseNumber = Number(profile?.registration_number?.split(".")[1]);
   const reachedMarhalahs = (marhalahs ?? []).filter((m) => m.status !== "locked");
   const marhalahNumber =
     selectedMarhalah ?? profile?.current_marhalah ?? 1;
@@ -68,12 +67,10 @@ export default function StudentResultsDashboardPage() {
   });
 
   const marhalahAttempts = (attemptHistory ?? []).filter(
-    (a) =>
-      a.marhalah_number === marhalahNumber &&
-      a.registration_phase_number === registrationPhaseNumber
+    (a) => a.marhalah_number === marhalahNumber && !a.is_phase_archive
   );
   const archivedPhaseResults = (attemptHistory ?? [])
-    .filter((attempt) => attempt.registration_phase_number !== registrationPhaseNumber)
+    .filter((attempt) => attempt.is_phase_archive)
     .sort((a, b) => b.concluded_at.localeCompare(a.concluded_at));
   const nextMarhalah = (marhalahs ?? []).find(
     (m) => m.number === marhalahNumber + 1
@@ -199,10 +196,10 @@ export default function StudentResultsDashboardPage() {
             <CardContent className="space-y-3 p-4">
               <div>
                 <h2 className="text-sm font-semibold text-emerald-deep">
-                  Previous phase results
+                  Previous results
                 </h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Archived marks from earlier registration phases. Your current results are shown above.
+                  Saved marks from earlier phases and completed attempts. Your current results are shown above.
                 </p>
               </div>
               {archivedPhaseResults.map((attempt) => (

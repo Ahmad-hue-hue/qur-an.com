@@ -146,7 +146,7 @@ export default function AdminTopicsPage() {
             {registrationPhaseOpen && (
               <div className="mt-4 border-t pt-4">
                 <p className="mb-4 text-sm text-muted-foreground">
-                  This controls the middle number in registration numbers, such as 1.7.1A. Changing phase archives existing students’ marks and quiz or assignment work, gives them new registration numbers, and restarts their current Marḥalah with a clean results board. If this phase was selected before the reset migration was installed, save it once after the migration to move students still carrying an older phase number.
+                  This controls the middle number for newly registered Marḥalah 1 students, such as 1.7.1A. Changing it does not change existing students’ registration numbers, Marḥalah, or results.
                 </p>
                 {isRegistrationPhaseUnavailable && (
                   <div className="mb-4 space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">

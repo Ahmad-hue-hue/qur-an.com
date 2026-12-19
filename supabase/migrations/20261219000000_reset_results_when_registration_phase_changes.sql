@@ -1,9 +1,16 @@
--- Starting a new registration phase begins a clean results cycle for every
--- existing student. Preserve each stage's current marks in attempt history,
--- archive submissions (including drafts), then restart active work in place.
+-- Track registration phase on submissions and attempt history. Changing the
+-- configured phase affects future registrations without changing existing
+-- students' registration numbers or current results.
 
 alter table public.marhalah_attempt_history
   add column if not exists registration_phase_number integer;
+
+alter table public.marhalah_attempt_history
+  add column if not exists is_phase_archive boolean not null default false;
+
+alter table public.profiles
+  add column if not exists registration_phase_number integer
+  not null default public.get_registration_phase_number();
 
 alter table public.marhalah_attempt_history
   alter column registration_phase_number
@@ -109,19 +116,6 @@ language plpgsql
 security definer
 set search_path = public
 as $$
-declare
-  v_old_phase integer;
-  v_student_phase integer;
-  v_students_need_phase_migration boolean;
-  v_student record;
-  v_marhalah record;
-  v_breakdown record;
-  v_exercises_complete boolean;
-  v_exam_done boolean;
-  v_has_halaqah boolean;
-  v_has_tadreeb boolean;
-  v_has_activity boolean;
-  v_passed boolean;
 begin
   if not public.is_admin() then
     raise exception 'Admin only';
@@ -129,142 +123,6 @@ begin
   if p_phase_number is null or p_phase_number < 0 or p_phase_number > 2147483647 then
     raise exception 'Registration phase number must be a non-negative whole number';
   end if;
-
-  perform pg_advisory_xact_lock(hashtext('registration_phase_change'));
-  v_old_phase := public.get_registration_phase_number();
-  select exists (
-    select 1
-    from public.profiles p
-    where p.role = 'student'
-      and coalesce(
-        substring(p.registration_number from '^\d+\.(\d+)\.')::integer,
-        -1
-      ) <> p_phase_number
-  ) into v_students_need_phase_migration;
-
-  if p_phase_number = v_old_phase and not v_students_need_phase_migration then
-    return p_phase_number;
-  end if;
-
-  -- Snapshot every stage with current student work. A student can have
-  -- partial answers, so activity is checked independently of completion.
-  for v_student in
-    select id, current_marhalah, marhalah_attempt, registration_number
-    from public.profiles
-    where role = 'student'
-    order by id
-  loop
-    v_student_phase := coalesce(
-      substring(v_student.registration_number from '^\d+\.(\d+)\.')::integer,
-      v_old_phase
-    );
-
-    -- The old setting applied to new registrations only, so existing
-    -- students may still carry the phase they originally registered in.
-    update public.exercise_submissions set registration_phase_number = v_student_phase
-    where student_id = v_student.id and is_current;
-    update public.exam_submissions set registration_phase_number = v_student_phase
-    where student_id = v_student.id and is_current;
-    update public.manual_scores set registration_phase_number = v_student_phase
-    where student_id = v_student.id and is_current;
-    update public.topic_completions set registration_phase_number = v_student_phase
-    where student_id = v_student.id and is_current;
-
-    for v_marhalah in
-      select id, number from public.marhalahs order by number
-    loop
-      select exists (
-        select 1 from public.exercise_submissions s
-        join public.exercises e on e.id = s.exercise_id
-        where s.student_id = v_student.id and e.marhalah_id = v_marhalah.id
-          and s.is_current
-      ) or exists (
-        select 1 from public.exam_submissions s
-        join public.exams e on e.id = s.exam_id
-        where s.student_id = v_student.id and e.marhalah_id = v_marhalah.id
-          and s.is_current
-      ) or exists (
-        select 1 from public.manual_scores s
-        where s.student_id = v_student.id and s.marhalah_id = v_marhalah.id
-          and s.is_current
-      ) or exists (
-        select 1 from public.topic_completions c
-        join public.topics t on t.id = c.topic_id
-        where c.student_id = v_student.id and t.marhalah_id = v_marhalah.id
-          and c.is_current
-      ) into v_has_activity;
-
-      if v_has_activity then
-        select * into v_breakdown
-        from public.calculate_final_score_breakdown(v_student.id, v_marhalah.id);
-
-        v_exercises_complete := public.marhalah_exercises_completed(v_student.id, v_marhalah.id);
-        select exists (
-          select 1 from public.exam_submissions es
-          join public.exams ex on ex.id = es.exam_id
-          where es.student_id = v_student.id and ex.marhalah_id = v_marhalah.id
-            and es.submitted_at is not null and es.is_current
-        ) into v_exam_done;
-        select exists (
-          select 1 from public.manual_scores
-          where student_id = v_student.id and marhalah_id = v_marhalah.id
-            and type = 'halaqah' and is_current
-        ) into v_has_halaqah;
-        select exists (
-          select 1 from public.manual_scores
-          where student_id = v_student.id and marhalah_id = v_marhalah.id
-            and type = 'tadreeb' and is_current
-        ) into v_has_tadreeb;
-
-        v_passed := v_marhalah.number < v_student.current_marhalah
-          or (
-            v_exercises_complete and v_exam_done and v_has_halaqah and v_has_tadreeb
-            and v_breakdown.final_score >= case when v_marhalah.number = 1 then 50 else 60 end
-          );
-
-        insert into public.marhalah_attempt_history (
-          student_id, marhalah_id, attempt_number,
-          exercise_pct, exam_pct, halaqah_pct, tadreeb_pct, final_score,
-          passed, exercises_complete, concluded_at, registration_phase_number
-        ) values (
-          v_student.id, v_marhalah.id,
-          case when v_marhalah.number = v_student.current_marhalah
-            then coalesce(v_student.marhalah_attempt, 1) else 1 end,
-          v_breakdown.exercise_pct, v_breakdown.exam_pct,
-          v_breakdown.halaqah_pct, v_breakdown.tadreeb_pct, v_breakdown.final_score,
-          v_passed, v_exercises_complete, now(), v_student_phase
-        );
-      end if;
-
-      perform public.reset_marhalah_progress(v_student.id, v_marhalah.id);
-    end loop;
-  end loop;
-
-  -- Reserve fresh registration sequences beyond any existing numbers for
-  -- this phase, then move every active student into the newly selected phase.
-  with existing_max as (
-    select current_marhalah, gender,
-      coalesce(max(regexp_replace(split_part(registration_number, '.', 3), '[A-Z]$', '')::integer), 0) as max_seq
-    from public.profiles
-    where registration_number ~ ('^[0-9]+\.' || p_phase_number::text || '\.[0-9]+[A-Z]$')
-    group by current_marhalah, gender
-  ), ranked as (
-    select p.id, p.current_marhalah, p.gender,
-      coalesce(x.max_seq, 0) + row_number() over (
-        partition by p.current_marhalah, p.gender order by p.created_at, p.id
-      ) as sequence_number
-    from public.profiles p
-    left join existing_max x
-      on x.current_marhalah = p.current_marhalah
-      and x.gender is not distinct from p.gender
-    where p.role = 'student'
-  )
-  update public.profiles p
-  set registration_number = r.current_marhalah::text || '.' || p_phase_number::text || '.'
-      || r.sequence_number::text || case when r.gender = 'female' then 'B' else 'A' end,
-      marhalah_attempt = 1
-  from ranked r
-  where p.id = r.id;
 
   insert into public.app_settings (key, value)
   values ('registration_phase_number', p_phase_number::text)
@@ -274,7 +132,55 @@ begin
 end;
 $$;
 
+create or replace function public.assign_registration_number(p_student_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  reg_no text;
+  marhalah_num int;
+  phase_num int;
+  student_gender text;
+  prefix text;
+  seq_num int;
+  suffix text;
+begin
+  select registration_number, coalesce(current_marhalah, 1), gender
+  into reg_no, marhalah_num, student_gender
+  from public.profiles
+  where id = p_student_id;
+
+  if not found then
+    raise exception 'Student profile not found';
+  end if;
+  if reg_no is not null then
+    return reg_no;
+  end if;
+
+  phase_num := public.get_registration_phase_number();
+  prefix := marhalah_num::text || '.' || phase_num::text || '.';
+  suffix := case when student_gender = 'female' then 'B' else 'A' end;
+
+  select coalesce(
+    max((regexp_match(registration_number, '\.(\d+)[A-Z]$'))[1]::int),
+    0
+  ) + 1
+  into seq_num
+  from public.profiles
+  where registration_number like prefix || '%';
+
+  reg_no := prefix || seq_num::text || suffix;
+  update public.profiles set registration_number = reg_no where id = p_student_id;
+  return reg_no;
+end;
+$$;
+
+revoke all on function public.get_registration_phase_number() from public, anon;
 revoke all on function public.set_registration_phase_number(integer) from public, anon;
+revoke all on function public.assign_registration_number(uuid) from public, anon, authenticated;
+grant execute on function public.get_registration_phase_number() to authenticated, service_role;
 grant execute on function public.set_registration_phase_number(integer) to authenticated, service_role;
 
 

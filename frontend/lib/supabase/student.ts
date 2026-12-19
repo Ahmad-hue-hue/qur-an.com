@@ -572,13 +572,14 @@ export const studentApi = {
     const rows = throwIfError(
       await getSupabase()
         .from("marhalah_attempt_history")
-        .select("id, marhalah_id, registration_phase_number, attempt_number, exercise_pct, exam_pct, halaqah_pct, tadreeb_pct, final_score, passed, exercises_complete, concluded_at, marhalahs(number)")
+        .select("id, marhalah_id, registration_phase_number, is_phase_archive, attempt_number, exercise_pct, exam_pct, halaqah_pct, tadreeb_pct, final_score, passed, exercises_complete, concluded_at, marhalahs(number)")
         .eq("student_id", user.id)
         .order("concluded_at", { ascending: false })
     ) as Array<{
       id: string;
       marhalah_id: number;
       registration_phase_number: number | null;
+      is_phase_archive: boolean;
       attempt_number: number;
       exercise_pct: number | null;
       exam_pct: number | null;
@@ -598,6 +599,7 @@ export const studentApi = {
         marhalah_id: row.marhalah_id,
         marhalah_number: marhalah?.number ?? 0,
         registration_phase_number: row.registration_phase_number,
+        is_phase_archive: row.is_phase_archive,
         attempt_number: row.attempt_number,
         exercise_pct: row.exercise_pct,
         exam_pct: row.exam_pct,
