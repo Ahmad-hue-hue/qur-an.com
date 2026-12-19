@@ -1386,6 +1386,44 @@ export const adminApi = {
       })),
     };
   },
+
+  getArchivedPhaseResults: async () => {
+    const supabase = getSupabase();
+    const history = throwIfError(
+      await supabase
+        .from("marhalah_attempt_history")
+        .select("id, student_id, marhalah_id, registration_phase_number, attempt_number, exercise_pct, exam_pct, halaqah_pct, tadreeb_pct, final_score, passed, concluded_at, marhalahs(number)")
+        .eq("is_phase_archive", true)
+        .order("concluded_at", { ascending: false })
+    ) as Array<{
+      id: string; student_id: string; marhalah_id: number;
+      registration_phase_number: number | null; attempt_number: number;
+      exercise_pct: number | null; exam_pct: number | null;
+      halaqah_pct: number | null; tadreeb_pct: number | null;
+      final_score: number | null; passed: boolean; concluded_at: string;
+      marhalahs: { number: number } | { number: number }[] | null;
+    }>;
+    if (!history.length) return [];
+
+    const profiles = throwIfError(
+      await supabase
+        .from("profiles")
+        .select("id, first_name, last_name, registration_number")
+        .in("id", [...new Set(history.map((row) => row.student_id))])
+    ) as Array<{ id: string; first_name: string; last_name: string; registration_number: string | null }>;
+    const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+
+    return history.map((row) => {
+      const student = byId.get(row.student_id);
+      const marhalah = Array.isArray(row.marhalahs) ? row.marhalahs[0] : row.marhalahs;
+      return {
+        ...row,
+        marhalah_number: marhalah?.number ?? row.marhalah_id,
+        student_name: [student?.first_name, student?.last_name].filter(Boolean).join(" "),
+        registration_number: student?.registration_number ?? null,
+      };
+    });
+  },
 };
 
 export { getSupabaseUrl };
