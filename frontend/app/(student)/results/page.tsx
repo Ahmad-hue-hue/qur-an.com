@@ -57,6 +57,7 @@ export default function StudentResultsDashboardPage() {
   });
 
   const phone = formatPhoneDisplay(profile?.phone);
+  const registrationPhaseNumber = Number(profile?.registration_number?.split(".")[1]);
   const reachedMarhalahs = (marhalahs ?? []).filter((m) => m.status !== "locked");
   const marhalahNumber =
     selectedMarhalah ?? profile?.current_marhalah ?? 1;
@@ -67,7 +68,9 @@ export default function StudentResultsDashboardPage() {
   });
 
   const marhalahAttempts = (attemptHistory ?? []).filter(
-    (a) => a.marhalah_number === marhalahNumber
+    (a) =>
+      a.marhalah_number === marhalahNumber &&
+      a.registration_phase_number === registrationPhaseNumber
   );
   const nextMarhalah = (marhalahs ?? []).find(
     (m) => m.number === marhalahNumber + 1

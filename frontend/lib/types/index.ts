@@ -384,6 +384,7 @@ export interface MarhalahAttemptHistoryRow {
   id: string;
   marhalah_id: number;
   marhalah_number: number;
+  registration_phase_number: number | null;
   attempt_number: number;
   exercise_pct: number | null;
   exam_pct: number | null;

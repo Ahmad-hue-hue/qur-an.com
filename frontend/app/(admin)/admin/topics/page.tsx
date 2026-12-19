@@ -68,7 +68,7 @@ export default function AdminTopicsPage() {
     onSuccess: (value) => {
       queryClient.setQueryData(["registration-phase-number"], value);
       setRegistrationPhaseDraft({ savedValue: value, value: String(value) });
-      toast.success("Registration number phase updated");
+      toast.success("Phase updated; previous results were archived and students can restart");
     },
     onError: (err: Error) => toast.error(err.message || "Update failed"),
   });
@@ -134,7 +134,7 @@ export default function AdminTopicsPage() {
         <section className="rounded-xl border bg-card p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="section-title mb-1">New student registration number</h2>
+                <h2 className="section-title mb-1">Registration phase</h2>
                 <p className="text-sm text-muted-foreground">
                   Current phase: {isRegistrationPhaseLoading ? "Loading…" : registrationPhaseNumber ?? "Unavailable"}
                 </p>
@@ -146,7 +146,7 @@ export default function AdminTopicsPage() {
             {registrationPhaseOpen && (
               <div className="mt-4 border-t pt-4">
                 <p className="mb-4 text-sm text-muted-foreground">
-                  This controls the middle number on newly registered students, such as 1.7.1A.
+                  This controls the middle number in registration numbers, such as 1.7.1A. Saving a different phase archives existing students’ marks and quiz or assignment work, gives them new registration numbers, and restarts their current Marḥalah with a clean results board.
                 </p>
                 {isRegistrationPhaseUnavailable && (
                   <div className="mb-4 space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
