@@ -68,7 +68,7 @@ export default function AdminTopicsPage() {
     onSuccess: (value) => {
       queryClient.setQueryData(["registration-phase-number"], value);
       setRegistrationPhaseDraft({ savedValue: value, value: String(value) });
-      toast.success("Phase updated; previous results were archived and students can restart");
+      toast.success("Registration phase saved");
     },
     onError: (err: Error) => toast.error(err.message || "Update failed"),
   });
@@ -146,7 +146,7 @@ export default function AdminTopicsPage() {
             {registrationPhaseOpen && (
               <div className="mt-4 border-t pt-4">
                 <p className="mb-4 text-sm text-muted-foreground">
-                  This controls the middle number in registration numbers, such as 1.7.1A. Saving a different phase archives existing students’ marks and quiz or assignment work, gives them new registration numbers, and restarts their current Marḥalah with a clean results board.
+                  This controls the middle number in registration numbers, such as 1.7.1A. Changing phase archives existing students’ marks and quiz or assignment work, gives them new registration numbers, and restarts their current Marḥalah with a clean results board. If this phase was selected before the reset migration was installed, save it once after the migration to move students still carrying an older phase number.
                 </p>
                 {isRegistrationPhaseUnavailable && (
                   <div className="mb-4 space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">

@@ -27,22 +27,81 @@ alter table public.manual_scores
 alter table public.topic_completions
   add column if not exists registration_phase_number integer not null default public.get_registration_phase_number();
 
-alter table public.exercise_submissions
-  drop constraint if exists exercise_submissions_student_exercise_attempt_key,
-  add constraint exercise_submissions_student_exercise_phase_attempt_key
-    unique (student_id, exercise_id, registration_phase_number, attempt_number);
-alter table public.exam_submissions
-  drop constraint if exists exam_submissions_student_exam_attempt_key,
-  add constraint exam_submissions_student_exam_phase_attempt_key
-    unique (student_id, exam_id, registration_phase_number, attempt_number);
-alter table public.manual_scores
-  drop constraint if exists manual_scores_student_marhalah_type_attempt_key,
-  add constraint manual_scores_student_marhalah_type_phase_attempt_key
-    unique (student_id, marhalah_id, type, registration_phase_number, attempt_number);
-alter table public.topic_completions
-  drop constraint if exists topic_completions_student_topic_attempt_key,
-  add constraint topic_completions_student_topic_phase_attempt_key
-    unique (student_id, topic_id, registration_phase_number, attempt_number);
+do $$
+begin
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.exercise_submissions'::regclass
+      and conname = 'exercise_submissions_student_exercise_attempt_key'
+  ) then
+    alter table public.exercise_submissions
+      drop constraint exercise_submissions_student_exercise_attempt_key;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.exercise_submissions'::regclass
+      and conname = 'exercise_submissions_student_exercise_phase_attempt_key'
+  ) then
+    alter table public.exercise_submissions
+      add constraint exercise_submissions_student_exercise_phase_attempt_key
+      unique (student_id, exercise_id, registration_phase_number, attempt_number);
+  end if;
+
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.exam_submissions'::regclass
+      and conname = 'exam_submissions_student_exam_attempt_key'
+  ) then
+    alter table public.exam_submissions
+      drop constraint exam_submissions_student_exam_attempt_key;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.exam_submissions'::regclass
+      and conname = 'exam_submissions_student_exam_phase_attempt_key'
+  ) then
+    alter table public.exam_submissions
+      add constraint exam_submissions_student_exam_phase_attempt_key
+      unique (student_id, exam_id, registration_phase_number, attempt_number);
+  end if;
+
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.manual_scores'::regclass
+      and conname = 'manual_scores_student_marhalah_type_attempt_key'
+  ) then
+    alter table public.manual_scores
+      drop constraint manual_scores_student_marhalah_type_attempt_key;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.manual_scores'::regclass
+      and conname = 'manual_scores_student_marhalah_type_phase_attempt_key'
+  ) then
+    alter table public.manual_scores
+      add constraint manual_scores_student_marhalah_type_phase_attempt_key
+      unique (student_id, marhalah_id, type, registration_phase_number, attempt_number);
+  end if;
+
+  if exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.topic_completions'::regclass
+      and conname = 'topic_completions_student_topic_attempt_key'
+  ) then
+    alter table public.topic_completions
+      drop constraint topic_completions_student_topic_attempt_key;
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.topic_completions'::regclass
+      and conname = 'topic_completions_student_topic_phase_attempt_key'
+  ) then
+    alter table public.topic_completions
+      add constraint topic_completions_student_topic_phase_attempt_key
+      unique (student_id, topic_id, registration_phase_number, attempt_number);
+  end if;
+end;
+$$;
 
 create or replace function public.set_registration_phase_number(p_phase_number integer)
 returns integer
@@ -53,6 +112,7 @@ as $$
 declare
   v_old_phase integer;
   v_student_phase integer;
+  v_students_need_phase_migration boolean;
   v_student record;
   v_marhalah record;
   v_breakdown record;
@@ -72,7 +132,17 @@ begin
 
   perform pg_advisory_xact_lock(hashtext('registration_phase_change'));
   v_old_phase := public.get_registration_phase_number();
-  if p_phase_number = v_old_phase then
+  select exists (
+    select 1
+    from public.profiles p
+    where p.role = 'student'
+      and coalesce(
+        substring(p.registration_number from '^\d+\.(\d+)\.')::integer,
+        -1
+      ) <> p_phase_number
+  ) into v_students_need_phase_migration;
+
+  if p_phase_number = v_old_phase and not v_students_need_phase_migration then
     return p_phase_number;
   end if;
 

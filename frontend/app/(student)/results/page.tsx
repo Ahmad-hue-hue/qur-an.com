@@ -72,6 +72,9 @@ export default function StudentResultsDashboardPage() {
       a.marhalah_number === marhalahNumber &&
       a.registration_phase_number === registrationPhaseNumber
   );
+  const archivedPhaseResults = (attemptHistory ?? [])
+    .filter((attempt) => attempt.registration_phase_number !== registrationPhaseNumber)
+    .sort((a, b) => b.concluded_at.localeCompare(a.concluded_at));
   const nextMarhalah = (marhalahs ?? []).find(
     (m) => m.number === marhalahNumber + 1
   );
@@ -190,6 +193,46 @@ export default function StudentResultsDashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        {archivedPhaseResults.length > 0 && (
+          <Card className="card-shadow">
+            <CardContent className="space-y-3 p-4">
+              <div>
+                <h2 className="text-sm font-semibold text-emerald-deep">
+                  Previous phase results
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Archived marks from earlier registration phases. Your current results are shown above.
+                </p>
+              </div>
+              {archivedPhaseResults.map((attempt) => (
+                <div key={attempt.id} className="rounded-lg border p-3 text-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-foreground">
+                        Phase {attempt.registration_phase_number ?? "Unknown"} · Marḥalah {attempt.marhalah_number}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Attempt {attempt.attempt_number} · {format(new Date(attempt.concluded_at), "MMM d, yyyy · h:mm a")}
+                      </p>
+                    </div>
+                    <span className="font-semibold text-emerald-deep">
+                      {attempt.final_score == null ? "No final mark" : `${attempt.final_score}%`}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>Assignments: {attempt.exercise_pct == null ? "—" : `${attempt.exercise_pct}%`}</span>
+                    <span>Exam: {attempt.exam_pct == null ? "—" : `${attempt.exam_pct}%`}</span>
+                    <span>Ḥalaqah: {attempt.halaqah_pct == null ? "—" : `${attempt.halaqah_pct}%`}</span>
+                    <span>Tadrīb: {attempt.tadreeb_pct == null ? "—" : `${attempt.tadreeb_pct}%`}</span>
+                    <span>{attempt.passed ? "Passed" : "Not passed"}</span>
+                    {attempt.exercises_complete === false && <span>Assignments incomplete</span>}
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         {isLoading &&
           Array.from({ length: 4 }).map((_, i) => (
