@@ -876,7 +876,7 @@ export const studentApi = {
   },
 
   getMarhalahs: async (): Promise<Marhalah[]> => {
-    const { user } = await getCurrentProfile();
+    const { user, profile } = await getCurrentProfile();
     const supabase = getSupabase();
     const rows = throwIfError(
       await supabase.from("marhalahs").select("*").order("number")
